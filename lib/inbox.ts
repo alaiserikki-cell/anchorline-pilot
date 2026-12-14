@@ -126,7 +126,8 @@ export async function processInbox(): Promise<string[]> {
           });
         }
       } else if (c.kind === "rule_change") {
-        action = `Ignored: change requested by ${m.from}, but only ${config.karthikEmail} can change the pilot`;
+        const asked = Object.entries(c.changes || {}).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length));
+        action = `Ignored: change requested by ${m.from}, but only ${config.karthikEmail} can change the pilot${asked.length ? ` (asked for: ${asked.map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("/") : v}`).join(", ")})` : ""}`;
         await log("warn", `Ignored rule change from unauthorised sender ${m.from}: ${c.summary}`);
       } else if (c.kind === "question" && fromKarthik) {
         const reply = await answerQuestion(m);
