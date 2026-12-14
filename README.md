@@ -10,7 +10,7 @@ Term 2 end-term build (AI with Mihirr Sose). An unattended paper-trading system 
 |---|---|
 | Runs on its own, nobody awake | GitHub Actions calls `/api/tick` about once a minute from 18:30 to 03:30 IST on weekdays and restarts itself (free). |
 | Every position opened because of a specific news event | Fresh items from Alpaca's news API (Benzinga newsroom + press-release wires) and SEC EDGAR 8-K filings. Gemini screens them; code only buys when confidence clears a bar that rises for low-trust sources. The news link is stored on the trade. |
-| Sold within 3 trading days | Entry day counts as day 1. On day 3 the position is sold in the last 20 minutes. Stop loss and take profit can sell earlier. Everything is closed before the close on 18 Dec. |
+| Sold within 3 trading days | Entry day counts as day 1. On day 3 the position is sold in the last 45 minutes (margin for a delayed scheduler). Stop loss and take profit can sell earlier. Everything is closed before the close on 18 Dec. |
 | No stock above 10% | New positions are sized at 8% (scaled down for low-trust sources). If a winner drifts above 10% it is trimmed back. |
 | Never run out of cash | Buys use cash, never margin, and leave at least 5% of the portfolio in cash. |
 | 20+ trades, but no trade without a reason | Up to 8 new trades a day, 2 per run. Quiet days are fine and the report says why nothing was bought. |
@@ -42,3 +42,7 @@ Term 2 end-term build (AI with Mihirr Sose). An unattended paper-trading system 
 4. Check `/api/health`.
 
 Stack: Next.js on Vercel, Neon Postgres, Alpaca paper API + news API, SEC EDGAR, Gemini Flash, AgentMail (or Gmail), GitHub Actions.
+
+## Tests
+
+`tests/` runs the real code through a simulated pilot week (mocked broker, news, inbox and model, in-memory Postgres): 78 checks, all passing. See `tests/README.md`.
