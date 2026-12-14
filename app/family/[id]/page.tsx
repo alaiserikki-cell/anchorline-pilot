@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { loadDash } from "@/lib/dashboard";
 import { FAMILIES } from "@/lib/families";
 import { Card, cls, EquityChart, ist, pct, Status, usd } from "../../ui";
@@ -6,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 export default async function Family({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const fam = FAMILIES.find((f) => String(f.id) === id) || FAMILIES[0];
+  const fam = FAMILIES.find((f) => String(f.id) === id);
+  if (!fam) notFound();
   const d = await loadDash(false);
   const share = fam.sharePct / 100;
   const start = d.startCapital * share;
