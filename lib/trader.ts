@@ -192,8 +192,8 @@ const DECISION_SCHEMA = {
 function decisionPrompt(cands: (Candidate & { trust: number; ageMin: number })[], rules: Rules, held: string[]) {
   return `You screen fresh, public US company news for a PAPER-trading pilot (no real money) run by Anchorline Capital, a family office. Positions are LONG only and must be sold within ${rules.maxHoldTradingDays} trading days, so you are looking for news likely to push a stock UP over the next 1 to ${rules.maxHoldTradingDays} days.
 
-Say "buy" only for a specific, new, material, company-level positive event, for example: earnings or guidance clearly above expectations, a regulatory approval, a large signed contract or partnership with named counterparties, the company being acquired at a premium, a large buyback, an index inclusion.
-Say "skip" for: opinion or analysis pieces, "stocks to watch"/"movers" roundups, recaps of earlier news, small or vague press releases, conferences/webinars, share offerings or anything dilutive, lawsuits, negative news, ETFs or funds, news mainly about another company, anything already old.
+Say "buy" only for a specific, new, material, company-level positive event, for example: earnings or guidance clearly above expectations, a regulatory approval, a large signed contract or partnership with named counterparties, the company being acquired at a premium, a large buyback, an index inclusion, or a rating UPGRADE (to Buy/Outperform/Overweight) by a named major bank or broker.
+Say "skip" for: price-target changes and coverage initiations (not upgrades), opinion or analysis pieces, "stocks to watch"/"movers" roundups, recaps of earlier news, small or vague press releases, conferences/webinars, share offerings or anything dilutive, lawsuits, negative news, ETFs or funds, news mainly about another company, anything already old.
 A trade without a good reason is worse than no trade. Most items should be "skip".
 ${rules.instructions.length ? `\nStanding instructions from Karthik (follow them):\n${rules.instructions.map((i) => `- ${i}`).join("\n")}\n` : ""}
 Already holding (do not buy again): ${held.join(", ") || "none"}

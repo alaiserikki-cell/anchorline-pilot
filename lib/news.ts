@@ -32,6 +32,7 @@ export function sourceFor(author: string, feed: string) {
 
 export const SOURCE_PRIORS: Record<string, number> = {
   "newsroom:benzinga": 0.5,
+  "newsroom:fiscal.ai": 0.5,
   "wire:businesswire": 0.5,
   "wire:globenewswire": 0.45,
   "wire:prnewswire": 0.45,
