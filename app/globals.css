@@ -1,0 +1,30 @@
+:root { --ink:#1d2433; --muted:#5f6b7f; --line:#e3e7ee; --bg:#f6f7f9; --card:#fff; --up:#167a4a; --down:#b4342d; --accent:#1f4e8c; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: -apple-system, "Segoe UI", Inter, Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); font-size:14px; line-height:1.45; }
+a { color: var(--accent); }
+header.top { background:#132238; color:#fff; padding:14px 24px; display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+header.top b { font-size:16px; letter-spacing:.2px; }
+header.top nav a { color:#cfe0ff; margin-right:16px; text-decoration:none; }
+header.top nav a:hover { text-decoration:underline; }
+header.top .tag { margin-left:auto; font-size:12px; background:#2b4366; padding:3px 8px; border-radius:4px; }
+main { max-width:1200px; margin:0 auto; padding:20px 24px 60px; }
+h1 { font-size:22px; margin:6px 0 4px; }
+h2 { font-size:16px; margin:28px 0 10px; }
+.sub { color:var(--muted); margin:0 0 16px; }
+.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap:12px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+.card .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+.card .v { font-size:22px; font-weight:600; margin-top:4px; }
+.up { color:var(--up); } .down { color:var(--down); }
+table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { background:#f0f3f7; font-size:12px; color:var(--muted); font-weight:600; }
+td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; white-space:nowrap; }
+.pill { font-size:11px; padding:2px 7px; border-radius:10px; background:#eef2f8; color:#33435c; white-space:nowrap; }
+.pill.open { background:#e6f0ff; color:#1f4e8c; } .pill.closed { background:#eef7f1; color:#167a4a; } .pill.pending_entry, .pill.pending_exit { background:#fff5e0; color:#8a5a00; }
+.note { background:#fffbea; border:1px solid #f1e2a8; padding:10px 12px; border-radius:6px; color:#5c4a00; }
+.reason { max-width:460px; }
+.small { font-size:12px; color:var(--muted); }
+pre.report { white-space:pre-wrap; background:#fff; border:1px solid var(--line); padding:12px; border-radius:6px; font-size:12px; max-height:360px; overflow:auto; }
+details summary { cursor:pointer; }
+footer { color:var(--muted); font-size:12px; text-align:center; padding:24px; }
