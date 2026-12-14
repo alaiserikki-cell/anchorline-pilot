@@ -23,7 +23,7 @@ export async function buildReport(kind: "daily" | "final") {
   const equity = Number(account.equity);
   const opened = await q<any>(`SELECT * FROM trades WHERE entry_at > $1 AND status <> 'cancelled' ORDER BY entry_at`, [since]);
   const closed = await q<any>(`SELECT * FROM trades WHERE exit_at > $1 AND status='closed' ORDER BY exit_at`, [since]);
-  const stillOpen = await q<any>(`SELECT * FROM trades WHERE status IN ('open','pending_exit') ORDER BY entry_at`);
+  const stillOpen = await q<any>(`SELECT *, entry_trade_date::text AS entry_day FROM trades WHERE status IN ('open','pending_exit') ORDER BY entry_at`);
   const all = await q<any>(`SELECT status, pnl FROM trades WHERE status='closed'`);
   const rules = await q<any>(`SELECT version, summary, effective_at FROM rules WHERE effective_at > $1 ORDER BY version`, [since]);
   const emails = await q<any>(`SELECT from_addr, subject, action FROM emails WHERE created_at > $1 ORDER BY created_at`, [since]);
@@ -61,7 +61,7 @@ export async function buildReport(kind: "daily" | "final") {
   if (!stillOpen.length) lines.push(`- None.`);
   for (const t of stillOpen) {
     const p = positions.find((x) => x.symbol === t.symbol);
-    lines.push(`- ${t.symbol}: bought ${String(t.entry_trade_date).slice(0, 10)}, ${p ? pct(Number(p.unrealized_plpc) * 100) : "n/a"} so far. Must be sold by the close of trading day ${r.maxHoldTradingDays}.`);
+    lines.push(`- ${t.symbol}: bought ${t.entry_day}, ${p ? pct(Number(p.unrealized_plpc) * 100) : "n/a"} so far. Must be sold by the close of trading day ${r.maxHoldTradingDays}.`);
   }
   if (rules.length || emails.length) {
     lines.push(``, `EMAILS AND CONDITION CHANGES`);

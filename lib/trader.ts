@@ -106,7 +106,7 @@ export async function exitPass(clock: A.Clock, rules: Rules, account: A.Account)
   const minsToClose = minutesBetween(clock.timestamp, clock.next_close);
   const equity = Number(account.equity);
   const positions = await A.getPositions();
-  const open = await q<any>(`SELECT * FROM trades WHERE status='open'`);
+  const open = await q<any>(`SELECT *, entry_trade_date::text AS entry_day FROM trades WHERE status='open'`);
   const isLastDay = today >= config.pilotEnd;
   let acted = 0;
 
@@ -118,13 +118,13 @@ export async function exitPass(clock: A.Clock, rules: Rules, account: A.Account)
       await closeTrade({ ...t, exit_reason: "Position no longer in the account" }, px, new Date().toISOString());
       continue;
     }
-    const dayN = await tradingDayIndex(String(t.entry_trade_date).slice(0, 10), today);
+    const dayN = await tradingDayIndex(String(t.entry_day), today);
     const plpc = Number(pos.unrealized_plpc) * 100;
     let reason = "";
     if (rules.closeAllRequested) reason = "Karthik asked to close all positions";
     else if (dayN > rules.maxHoldTradingDays) reason = `Past the ${rules.maxHoldTradingDays}-trading-day limit (day ${dayN})`;
-    else if (dayN >= rules.maxHoldTradingDays && minsToClose <= 20) reason = `Trading day ${dayN} of ${rules.maxHoldTradingDays}: sold before the close to stay within the holding limit`;
-    else if (isLastDay && minsToClose <= 20) reason = "Pilot ends today: all positions closed before the final close";
+    else if (dayN >= rules.maxHoldTradingDays && minsToClose <= 45) reason = `Trading day ${dayN} of ${rules.maxHoldTradingDays}: sold before the close to stay within the holding limit`;
+    else if (isLastDay && minsToClose <= 45) reason = "Pilot ends today: all positions closed before the final close";
     else if (plpc <= -rules.stopLossPct) reason = `Stop loss: down ${plpc.toFixed(2)}% (limit -${rules.stopLossPct}%)`;
     else if (plpc >= rules.takeProfitPct) reason = `Take profit: up ${plpc.toFixed(2)}% (target +${rules.takeProfitPct}%)`;
 
@@ -237,99 +237,138 @@ export async function entryPass(clock: A.Clock, rules: Rules, account: A.Account
   const left = rules.maxNewTradesPerDay - Number(boughtToday?.c || 0);
   if (left <= 0) return stop(`Daily limit of ${rules.maxNewTradesPerDay} new trades reached`);
 
-  // Throttle: screen news at most every 4 minutes.
-  const last = await getKv<string>("last_news_eval", "");
-  if (last && minutesBetween(last, now) < 4) return "Screened recently";
-  await setKv("last_news_eval", now.toISOString());
-
-  const since = new Date(Math.max(now.getTime() - 90 * 60000, last ? new Date(last).getTime() - 10 * 60000 : 0)).toISOString();
-  const all: Candidate[] = [];
-  for (const f of [alpacaCandidates, secCandidates]) {
-    try {
-      all.push(...(await f(since)));
-    } catch (e) {
-      await log("warn", `News feed failed: ${(e as Error).message}`);
-    }
-  }
-  if (!all.length) return stop("No fresh news in the feeds");
-  const seen = await q<{ id: string }>(`SELECT id FROM news_seen WHERE id = ANY($1)`, [all.map((c) => c.id)]);
-  const seenIds = new Set(seen.map((s) => s.id));
   const trust = await sourceTrust();
   const positions = await A.getPositions();
   const held = positions.map((p) => p.symbol);
   const openTrades = await q<{ symbol: string }>(`SELECT symbol FROM trades WHERE status IN ('open','pending_entry','pending_exit')`);
   const busy = new Set([...held, ...openTrades.map((t) => t.symbol)]);
+  const blocked = (sym: string) =>
+    busy.has(sym) || rules.bannedSymbols.includes(sym) || (rules.allowedSymbols.length > 0 && !rules.allowedSymbols.includes(sym));
 
-  const fresh: (Candidate & { trust: number; ageMin: number })[] = [];
-  for (const c of all) {
-    if (seenIds.has(c.id)) continue;
-    seenIds.add(c.id);
-    const t = trust.get(c.source) || { trust: SOURCE_PRIORS[c.source] ?? 0.5, n: 0 };
-    const ageMin = minutesBetween(c.publishedAt, now);
-    let skip = "";
-    if (c.symbols.length > 2) skip = "News covers more than two tickers";
-    else if (ageMin > 90) skip = "Older than 90 minutes";
-    else if (t.n >= 3 && t.trust < MUTE_BELOW) skip = `Source muted (trust ${t.trust.toFixed(2)})`;
-    else if (c.symbols.every((s) => rules.bannedSymbols.includes(s))) skip = "Ticker banned by Karthik";
-    else if (rules.allowedSymbols.length && !c.symbols.some((s) => rules.allowedSymbols.includes(s))) skip = "Not on Karthik's allowed list";
-    else if (c.symbols.every((s) => busy.has(s))) skip = "Already holding";
-    await q(`INSERT INTO news_seen(id, source, headline, summary, url, symbols, published_at, decision, decision_reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING`, [
-      c.id, c.source, c.headline, c.summary, c.url, c.symbols, c.publishedAt, skip ? "filtered" : "screened", skip || null,
-    ]);
-    if (!skip) fresh.push({ ...c, trust: t.trust, ageMin });
+  type Decision = { id: string; symbol: string; action: string; confidence: number; catalyst: string; reason: string };
+  const ideas: { c: Candidate & { trust: number }; d: Decision; score: number }[] = [];
+
+  // 1) Buy ideas from earlier runs that the per-run limit left unbought, still fresh (under 90 minutes old).
+  const fresh90 = new Date(now.getTime() - 90 * 60000).toISOString();
+  const carried = await q<any>(
+    `SELECT * FROM news_seen WHERE decision='buy_idea' AND published_at > $1 AND id NOT IN (SELECT news_id FROM trades WHERE news_id IS NOT NULL)`,
+    [fresh90],
+  );
+  for (const r of carried) {
+    const sym = String(r.idea_symbol || "");
+    if (!sym || blocked(sym)) continue;
+    const t = trust.get(r.source)?.trust ?? SOURCE_PRIORS[r.source] ?? 0.5;
+    const conf = Number(r.idea_confidence || 0);
+    ideas.push({
+      c: { id: r.id, source: r.source, headline: r.headline, summary: r.summary, url: r.url, symbols: r.symbols || [sym], publishedAt: new Date(r.published_at).toISOString(), trust: t },
+      d: { id: r.id, symbol: sym, action: "buy", confidence: conf, catalyst: r.idea_catalyst || "", reason: r.idea_reason || "" },
+      score: conf * (0.5 + t),
+    });
   }
-  await bumpStats(today, (s) => (s.reviewed += all.length - seen.length));
-  if (!fresh.length) return "Nothing new passed the filters";
-  const batch = fresh.sort((a, b) => a.ageMin - b.ageMin).slice(0, 15);
-  await bumpStats(today, (s) => (s.sentToModel += batch.length));
 
-  let decisions: { id: string; symbol: string; action: string; confidence: number; catalyst: string; reason: string }[] = [];
-  try {
-    decisions = (await askJson<{ decisions: typeof decisions }>("screen_news", decisionPrompt(batch, rules, [...busy]), DECISION_SCHEMA)).decisions || [];
-  } catch (e) {
-    if (e instanceof CostCapError) {
-      const flag = await getKv<string>("costcap_alert", "");
-      if (flag !== today) {
-        await setKv("costcap_alert", today);
-        await log("warn", `Cost cap: ${(e as Error).message}. News screening paused until tomorrow.`);
+  // 2) Screen new news, at most every 4 minutes.
+  let note = "";
+  let screened = 0;
+  const last = await getKv<string>("last_news_eval", "");
+  if (last && minutesBetween(last, now) < 4) note = "Screened recently";
+  else {
+    await setKv("last_news_eval", now.toISOString());
+    const since = new Date(Math.max(now.getTime() - 90 * 60000, last ? new Date(last).getTime() - 10 * 60000 : 0)).toISOString();
+    const all: Candidate[] = [];
+    for (const f of [alpacaCandidates, secCandidates]) {
+      try {
+        all.push(...(await f(since)));
+      } catch (e) {
+        await log("warn", `News feed failed: ${(e as Error).message}`);
       }
-      return stop("Daily model budget reached");
     }
-    await log("error", `Screening failed: ${(e as Error).message}`);
-    return "Screening failed";
+    const seen = all.length ? await q<{ id: string }>(`SELECT id FROM news_seen WHERE id = ANY($1)`, [all.map((c) => c.id)]) : [];
+    const seenIds = new Set(seen.map((s) => s.id));
+    const fresh: (Candidate & { trust: number; ageMin: number })[] = [];
+    for (const c of all) {
+      if (seenIds.has(c.id)) continue;
+      seenIds.add(c.id);
+      const t = trust.get(c.source) || { trust: SOURCE_PRIORS[c.source] ?? 0.5, n: 0 };
+      const ageMin = minutesBetween(c.publishedAt, now);
+      let skip = "";
+      if (c.symbols.length > 2) skip = "News covers more than two tickers";
+      else if (ageMin > 90) skip = "Older than 90 minutes";
+      else if (t.n >= 3 && t.trust < MUTE_BELOW) skip = `Source muted (trust ${t.trust.toFixed(2)})`;
+      else if (c.symbols.every((s) => rules.bannedSymbols.includes(s))) skip = "Ticker banned by Karthik";
+      else if (rules.allowedSymbols.length && !c.symbols.some((s) => rules.allowedSymbols.includes(s))) skip = "Not on Karthik's allowed list";
+      else if (c.symbols.every((s) => busy.has(s))) skip = "Already holding";
+      await q(`INSERT INTO news_seen(id, source, headline, summary, url, symbols, published_at, decision, decision_reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING`, [
+        c.id, c.source, c.headline, c.summary, c.url, c.symbols, c.publishedAt, skip ? "filtered" : "screened", skip || null,
+      ]);
+      if (!skip) fresh.push({ ...c, trust: t.trust, ageMin });
+    }
+    await bumpStats(today, (s) => (s.reviewed += all.length - seen.length));
+    if (!all.length) note = await stop("No fresh news in the feeds");
+    else if (!fresh.length) note = "Nothing new passed the filters";
+    else {
+      const batch = fresh.sort((a, b) => a.ageMin - b.ageMin).slice(0, 15);
+      screened = batch.length;
+      await bumpStats(today, (s) => (s.sentToModel += batch.length));
+      let decisions: Decision[] = [];
+      try {
+        decisions = (await askJson<{ decisions: Decision[] }>("screen_news", decisionPrompt(batch, rules, [...busy]), DECISION_SCHEMA)).decisions || [];
+      } catch (e) {
+        if (e instanceof CostCapError) {
+          const flag = await getKv<string>("costcap_alert", "");
+          if (flag !== today) {
+            await setKv("costcap_alert", today);
+            await log("warn", `Cost cap: ${(e as Error).message}. News screening paused until tomorrow.`);
+          }
+          note = await stop("Daily model budget reached");
+        } else {
+          await log("error", `Screening failed: ${(e as Error).message}`);
+          note = "Screening failed";
+        }
+      }
+      const byId = new Map(batch.map((c) => [c.id, c]));
+      let newIdeas = 0;
+      for (const d of decisions) {
+        const c = byId.get(d.id);
+        if (!c) continue;
+        const sym = (d.symbol || "").toUpperCase();
+        const need = Math.min(0.9, rules.minConfidence + (0.5 - c.trust) * 0.4);
+        let why = d.action === "buy" ? "" : `Model: skip. ${d.reason}`;
+        if (!why && !c.symbols.includes(sym)) why = `Model picked ${sym}, which is not a ticker on this news`;
+        else if (!why && d.confidence < need) why = `Confidence ${d.confidence.toFixed(2)} below the ${need.toFixed(2)} needed for this source`;
+        else if (!why && blocked(sym)) why = "Banned, not allowed, or already held";
+        await q(
+          `UPDATE news_seen SET decision=$2, decision_reason=$3, idea_symbol=$4, idea_confidence=$5, idea_catalyst=$6, idea_reason=$7 WHERE id=$1`,
+          [c.id, why ? "skip" : "buy_idea", why || `${d.catalyst}: ${d.reason} (confidence ${d.confidence.toFixed(2)})`, sym, d.confidence, d.catalyst, d.reason],
+        );
+        if (!why) {
+          ideas.push({ c, d: { ...d, symbol: sym }, score: d.confidence * (0.5 + c.trust) });
+          newIdeas++;
+        }
+      }
+      await bumpStats(today, (s) => (s.buyIdeas += newIdeas));
+    }
   }
+  if (!ideas.length) return note || `Screened ${screened}, no buy ideas`;
 
-  const byId = new Map(batch.map((c) => [c.id, c]));
-  const ideas = [] as { c: Candidate & { trust: number }; d: (typeof decisions)[number]; score: number; need: number }[];
-  for (const d of decisions) {
-    const c = byId.get(d.id);
-    if (!c) continue;
-    const sym = (d.symbol || "").toUpperCase();
-    const need = Math.min(0.9, rules.minConfidence + (0.5 - c.trust) * 0.4);
-    let why = d.action === "buy" ? "" : `Model: skip. ${d.reason}`;
-    if (!why && !c.symbols.includes(sym)) why = `Model picked ${sym}, which is not a ticker on this news`;
-    else if (!why && d.confidence < need) why = `Confidence ${d.confidence.toFixed(2)} below the ${need.toFixed(2)} needed for this source`;
-    else if (!why && (rules.bannedSymbols.includes(sym) || busy.has(sym))) why = "Banned or already held";
-    await q(`UPDATE news_seen SET decision=$2, decision_reason=$3 WHERE id=$1`, [c.id, why ? "skip" : "buy_idea", why || `${d.catalyst}: ${d.reason} (confidence ${d.confidence.toFixed(2)})`]);
-    if (!why) ideas.push({ c, d: { ...d, symbol: sym }, score: d.confidence * (0.5 + c.trust), need });
-  }
-  await bumpStats(today, (s) => (s.buyIdeas += ideas.length));
+  // One idea per ticker (the strongest), best first.
   ideas.sort((a, b) => b.score - a.score);
+  const seenSym = new Set<string>();
+  const queue = ideas.filter((i) => (seenSym.has(i.d.symbol) ? false : (seenSym.add(i.d.symbol), true)));
 
   let bought = 0;
   let cash = Number(account.cash);
   const minCash = (rules.minCashPct / 100) * equity;
   const spy = await A.latestPrice("SPY");
-  for (const { c, d } of ideas) {
+  for (const { c, d } of queue) {
     if (bought >= Math.min(rules.maxNewTradesPerRun, left)) break;
     const asset = await A.getAsset(d.symbol);
     if (!asset || !asset.tradable || asset.status !== "active") {
-      await log("info", `Skipped ${d.symbol}: not tradable on Alpaca`);
+      await q(`UPDATE news_seen SET decision='skip', decision_reason=$2 WHERE id=$1`, [c.id, "Not tradable on Alpaca"]);
       continue;
     }
     const px = await A.latestPrice(d.symbol);
     if (!px || px < rules.minPrice) {
-      await log("info", `Skipped ${d.symbol}: price ${px ?? "unknown"} below $${rules.minPrice}`);
+      await q(`UPDATE news_seen SET decision='skip', decision_reason=$2 WHERE id=$1`, [c.id, `Price ${px ?? "unknown"} below $${rules.minPrice}`]);
       continue;
     }
     const trustScale = Math.max(0.5, Math.min(1, c.trust / 0.5));
@@ -347,6 +386,8 @@ export async function entryPass(clock: A.Clock, rules: Rules, account: A.Account
          VALUES($1,$2,'pending_entry',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now())`,
         [d.symbol, qty, o.id, today, qty * px, `${d.catalyst}: ${d.reason}`, c.id, c.url, c.headline, c.publishedAt, c.source, d.confidence, c.trust, spy, ver?.v || 0, px],
       );
+      await q(`UPDATE news_seen SET decision='bought' WHERE id=$1`, [c.id]);
+      busy.add(d.symbol);
       cash -= qty * px;
       bought++;
       await log("trade", `BUY ${qty} ${d.symbol} (~$${(qty * px).toFixed(0)}, ${(((qty * px) / equity) * 100).toFixed(1)}% of portfolio). ${d.catalyst}. Source ${c.source}, confidence ${d.confidence.toFixed(2)}`);
@@ -359,7 +400,7 @@ export async function entryPass(clock: A.Clock, rules: Rules, account: A.Account
     await sleep(2500);
     await reconcile();
   }
-  return `Screened ${batch.length}, ${ideas.length} buy ideas, bought ${bought}`;
+  return `Screened ${screened}, ${queue.length} buy ideas waiting, bought ${bought}${note ? ` (${note})` : ""}`;
 }
 
 export { addDays };

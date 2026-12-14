@@ -25,6 +25,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS news_seen (
      id TEXT PRIMARY KEY, source TEXT, headline TEXT, summary TEXT, url TEXT, symbols TEXT[],
      published_at TIMESTAMPTZ, decision TEXT, decision_reason TEXT, created_at TIMESTAMPTZ DEFAULT now())`,
+  `ALTER TABLE news_seen ADD COLUMN IF NOT EXISTS idea_symbol TEXT, ADD COLUMN IF NOT EXISTS idea_confidence NUMERIC, ADD COLUMN IF NOT EXISTS idea_catalyst TEXT, ADD COLUMN IF NOT EXISTS idea_reason TEXT`,
   `CREATE TABLE IF NOT EXISTS trades (
      id SERIAL PRIMARY KEY, symbol TEXT NOT NULL, qty NUMERIC NOT NULL, status TEXT NOT NULL,
      entry_order_id TEXT, entry_price NUMERIC, entry_at TIMESTAMPTZ, entry_trade_date DATE, entry_value NUMERIC,
