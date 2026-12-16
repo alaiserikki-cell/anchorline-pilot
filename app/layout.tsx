@@ -15,6 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <a href="/family/1">Family view</a>
             <a href="/anand">Mr Anand (summary)</a>
             <a href="/settings">Email settings</a>
+            <a href="/about">About</a>
           </nav>
           <span className="tag">Paper account · no real money</span>
         </header>
