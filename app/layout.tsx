@@ -8,7 +8,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         <header className="top">
-          <b>Anchorline Capital · News-Driven Pilot</b>
+          <span className="brand"><i />Anchorline Capital · News-Driven Pilot</span>
           <nav>
             <a href="/">Overview</a>
             <a href="/karthik">Karthik (full)</a>

@@ -5,7 +5,7 @@
 name: pilot-tick
 on:
   schedule:
-    - cron: "*/10 13-21 * * 1-5"
+    - cron: "*/5 12-21 * * 1-5"
   workflow_dispatch:
 permissions:
   actions: write
@@ -34,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           H=$(date -u +%H); D=$(date -u +%u)
-          if [ "$D" -le 5 ] && [ "$((10#$H))" -ge 13 ] && [ "$((10#$H))" -le 21 ]; then
+          if [ "$D" -le 5 ] && [ "$((10#$H))" -ge 12 ] && [ "$((10#$H))" -le 21 ]; then
             gh workflow run pilot-tick --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
           else
             echo "Outside the trading window; the backup cron will start the next session."

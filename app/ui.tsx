@@ -27,15 +27,15 @@ export function EquityChart({ points, start, scale = 1 }: { points: { at: string
   const x = (t: string) => P + ((new Date(t).getTime() - t0) / Math.max(1, t1 - t0)) * (W - 2 * P);
   const path = points.map((p, i) => `${i ? "L" : "M"}${x(p.at).toFixed(1)},${y(p.equity * scale).toFixed(1)}`).join(" ");
   const last = points[points.length - 1].equity * scale;
-  const color = last >= start * scale ? "#167a4a" : "#b4342d";
+  const color = last >= start * scale ? "#5eff88" : "#ff6b5e";
   return (
     <div className="card">
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Portfolio value over time">
-        <line x1={P} x2={W - P} y1={y(start * scale)} y2={y(start * scale)} stroke="#9aa6b8" strokeDasharray="4 4" />
-        <text x={W - P} y={y(start * scale) - 6} textAnchor="end" fontSize="11" fill="#5f6b7f">start {usd(start * scale, 0)}</text>
-        <path d={path} fill="none" stroke={color} strokeWidth="2" />
-        <text x={P} y={14} fontSize="11" fill="#5f6b7f">{ist(points[0].at)}</text>
-        <text x={W - P} y={14} fontSize="11" fill="#5f6b7f" textAnchor="end">{ist(points[points.length - 1].at)}: {usd(last, 0)}</text>
+        <line x1={P} x2={W - P} y1={y(start * scale)} y2={y(start * scale)} stroke="#8fa9a6" strokeDasharray="4 4" />
+        <text x={W - P} y={y(start * scale) - 6} textAnchor="end" fontSize="11" fill="#8fa9a6">start {usd(start * scale, 0)}</text>
+        <path d={path} fill="none" stroke={color} strokeWidth="2" style={{ filter: `drop-shadow(0 0 4px ${color})` }} />
+        <text x={P} y={14} fontSize="11" fill="#8fa9a6">{ist(points[0].at)}</text>
+        <text x={W - P} y={14} fontSize="11" fill="#8fa9a6" textAnchor="end">{ist(points[points.length - 1].at)}: {usd(last, 0)}</text>
       </svg>
     </div>
   );
