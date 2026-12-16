@@ -53,6 +53,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <thead><tr><th>Address</th><th>Role</th><th></th></tr></thead>
         <tbody>
           <tr><td>{karthik}</td><td className="small">Karthik: always gets the report, and is the only address that can change the pilot's rules</td><td></td></tr>
+          {config.reportCc.filter((e) => e !== karthik).map((e) => (
+            <tr key={`cc-${e}`}><td>{e}</td><td className="small">Extra copy, set on the server (REPORT_CC)</td><td></td></tr>
+          ))}
           {extras.map((e) => (
             <tr key={e}>
               <td>{e}</td><td className="small">Extra copy (cannot change rules)</td>

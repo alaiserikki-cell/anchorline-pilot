@@ -12,7 +12,8 @@ export async function extraRecipients(): Promise<string[]> {
   return l.filter((e) => e !== k);
 }
 export async function allRecipients(): Promise<string[]> {
-  return [await getKarthik(), ...(await extraRecipients())];
+  const k = await getKarthik();
+  return [...new Set([k, ...config.reportCc, ...(await extraRecipients())])];
 }
 export async function addRecipient(raw: string): Promise<string> {
   const e = raw.trim().toLowerCase();

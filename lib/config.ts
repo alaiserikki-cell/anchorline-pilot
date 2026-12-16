@@ -30,6 +30,8 @@ export const config = {
   cronSecret: env("CRON_SECRET"),
   /** Code needed on /settings to change report recipients or send a report on request. Empty = page is read-only. */
   adminCode: env("ADMIN_CODE"),
+  /** Comma-separated addresses that always get a copy of every report (kept out of the code so the public repo has no personal addresses). */
+  reportCc: env("REPORT_CC").toLowerCase().split(/[\s,;]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e)),
 
   pilotStart: env("PILOT_START", "2026-12-14"),
   pilotEnd: env("PILOT_END", "2026-12-18"),
