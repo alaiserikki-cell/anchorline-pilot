@@ -1,11 +1,14 @@
-# Free scheduler. Runs the trading loop from ~18:30 IST (13:00 UTC, before the US open) to ~03:30 IST
-# (22:00 UTC, after the close) on weekdays. Each run calls /api/tick once a minute for ~8 minutes and then
-# starts the next run itself, because GitHub's own cron is often delayed. The cron below is only a backup.
+# Free scheduler that never stops until the pilot is over.
+# Each run calls /api/tick for ~8 minutes, then ALWAYS starts the next run itself (any day, any hour), because
+# GitHub's own cron is often delayed or skipped. The cron below is only a backup that revives a dead chain.
+#   Inside the trading window (weekdays 13:00-21:59 UTC): one tick about every minute.
+#   Outside it: one tick every 5 minutes, so emails are still read and answered overnight and at weekends.
+# `concurrency` keeps one run active and at most one waiting, so two loops can never run at once.
 # Setup: repo Settings > Secrets and variables > Actions: secret CRON_SECRET, variable APP_URL.
 name: pilot-tick
 on:
   schedule:
-    - cron: "*/5 12-21 * * 1-5"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 permissions:
   actions: write
@@ -13,29 +16,40 @@ permissions:
 concurrency:
   group: pilot-tick
   cancel-in-progress: false
+env:
+  # The loop ends after this moment (the pilot finishes 18 Dec; the final report goes out that evening).
+  STOP_AFTER: "2026-12-20T00:00:00Z"
 jobs:
   tick:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     if: ${{ vars.APP_URL != '' }}
     steps:
-      - name: Run the loop once a minute
+      - name: Call /api/tick for about 8 minutes
         env:
           SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          for i in $(seq 1 8); do
+          if [ "$(date -u +%s)" -ge "$(date -u -d "$STOP_AFTER" +%s)" ]; then echo "Past STOP_AFTER; not ticking."; exit 0; fi
+          while [ "$SECONDS" -lt 470 ]; do
+            H=$(date -u +%H); D=$(date -u +%u)
+            if [ "$D" -le 5 ] && [ "$((10#$H))" -ge 13 ] && [ "$((10#$H))" -le 21 ]; then STEP=55; else STEP=300; fi
             curl -sS -X POST "${{ vars.APP_URL }}/api/tick" -H "x-cron-secret: $SECRET" --max-time 70 || true
             echo
-            sleep 55
+            LEFT=$((480 - SECONDS))
+            [ "$LEFT" -le 0 ] && break
+            [ "$STEP" -gt "$LEFT" ] && STEP=$LEFT
+            sleep "$STEP"
           done
-      - name: Start the next run while inside the window
+        continue-on-error: true
+      - name: Start the next run
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          H=$(date -u +%H); D=$(date -u +%u)
-          if [ "$D" -le 5 ] && [ "$((10#$H))" -ge 12 ] && [ "$((10#$H))" -le 21 ]; then
-            gh workflow run pilot-tick --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
-          else
-            echo "Outside the trading window; the backup cron will start the next session."
-          fi
+          if [ "$(date -u +%s)" -ge "$(date -u -d "$STOP_AFTER" +%s)" ]; then echo "Past STOP_AFTER; chain ends here."; exit 0; fi
+          for i in 1 2 3; do
+            gh workflow run pilot-tick --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" && exit 0
+            sleep 10
+          done
+          echo "Could not start the next run; the backup cron will revive the chain."
+          exit 1
