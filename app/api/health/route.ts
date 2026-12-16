@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { config } from "@/lib/config";
 import { getKv } from "@/lib/db";
+import { getKarthik } from "@/lib/recipients";
 import { mailLive, systemAddress } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export async function GET() {
       db = `error: ${(e as Error).message.slice(0, 120)}`;
     }
   }
+  let karthik = config.karthikEmail;
+  if (db === "ok") karthik = await getKarthik().catch(() => config.karthikEmail);
   let email = "not configured";
   if (mailLive()) {
     try {
@@ -33,7 +36,7 @@ export async function GET() {
     cron_secret: !!config.cronSecret,
     database: db,
     system_email: email,
-    reports_to: config.karthikEmail,
+    reports_to: karthik,
     pilot: `${config.pilotStart} to ${config.pilotEnd}`,
     last_tick: lastTick,
   });

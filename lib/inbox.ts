@@ -2,7 +2,7 @@ import { config } from "./config";
 import { log, q, tryLock, unlock } from "./db";
 import { askJson } from "./llm";
 import { fetchUnread, sendMail, type InboundMail } from "./mail";
-import { isAuthorised } from "./recipients";
+import { getKarthik, isAuthorised } from "./recipients";
 import { applyChange, currentRules, saveRules, type RuleChange } from "./rules";
 
 const SCHEMA = {
@@ -138,7 +138,7 @@ async function readInbox(): Promise<string[]> {
         }
       } else if (c.kind === "rule_change") {
         const asked = Object.entries(c.changes || {}).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length));
-        action = `Ignored: change requested by ${m.from}, but only ${config.karthikEmail} can change the pilot${asked.length ? ` (asked for: ${asked.map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("/") : v}`).join(", ")})` : ""}`;
+        action = `Ignored: change requested by ${m.from}, but only ${await getKarthik()} can change the pilot${asked.length ? ` (asked for: ${asked.map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("/") : v}`).join(", ")})` : ""}`;
         await log("warn", `Ignored rule change from unauthorised sender ${m.from}: ${c.summary}`);
       } else if (c.kind === "question") {
         const recent = await q<{ n: number }>(`SELECT count(*)::int n FROM emails WHERE from_addr=$1 AND replied AND created_at > now() - interval '1 hour'`, [m.from]);

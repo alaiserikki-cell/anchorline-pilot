@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { config } from "@/lib/config";
 import { ensureSchema } from "@/lib/db";
 import { processInbox } from "@/lib/inbox";
-import { addRecipient, addSender, removeRecipient, removeSender } from "@/lib/recipients";
+import { addRecipient, addSender, removeRecipient, removeSender, resetKarthik, setKarthik } from "@/lib/recipients";
 import { sendReportNow } from "@/lib/report";
 
 function codeOk(c: string) {
@@ -23,6 +23,8 @@ export async function act(form: FormData) {
     try {
       if (op === "add") msg = await addRecipient(email);
       else if (op === "remove") msg = await removeRecipient(email);
+      else if (op === "set_karthik") msg = await setKarthik(email);
+      else if (op === "reset_karthik") msg = await resetKarthik();
       else if (op === "add_auth") msg = await addSender(email);
       else if (op === "remove_auth") msg = await removeSender(email);
       else if (op === "send") msg = await sendReportNow(email || undefined);

@@ -1,6 +1,6 @@
 import { config } from "@/lib/config";
 import { ensureSchema } from "@/lib/db";
-import { extraRecipients, extraSenders, MAX_AUTH, MAX_EXTRA } from "@/lib/recipients";
+import { extraRecipients, extraSenders, getKarthik, MAX_AUTH, MAX_EXTRA } from "@/lib/recipients";
 import { act } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -9,11 +9,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { m } = await searchParams;
   let extras: string[] = [];
   let senders: string[] = [];
+  let karthik = config.karthikEmail;
   let err = "";
   try {
     await ensureSchema();
     extras = await extraRecipients();
     senders = await extraSenders();
+    karthik = await getKarthik();
   } catch (e) {
     err = (e as Error).message;
   }
@@ -27,11 +29,30 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {err && <p className="note">Data not available yet: {err}</p>}
       {!config.adminCode && <p className="note">Changing settings is switched off until an ADMIN_CODE is set on the server.</p>}
 
+      <h2>Karthik's email address</h2>
+      <div className="card">
+        <p style={{ margin: "0 0 8px" }}>Currently: <b>{karthik}</b>{karthik === config.karthikEmail ? " (the address from the brief)" : ` (changed here; the brief's address is ${config.karthikEmail})`}</p>
+        <p className="small" style={{ margin: "0 0 10px" }}>This address gets every evening report and is the one that can change the pilot's rules. Changing it moves both from now on. Mail from the old address is then treated like any other sender, so double-check the spelling and make sure the new owner can really receive mail. The graders' emails come from the address in the brief.</p>
+        <form action={act} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input type="hidden" name="op" value="set_karthik" />
+          <input type="email" name="email" placeholder="new address" required style={{ minWidth: 240 }} />
+          <input type="password" name="code" placeholder="access code" required />
+          <button>Change Karthik's address</button>
+        </form>
+        {karthik !== config.karthikEmail && (
+          <form action={act} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <input type="hidden" name="op" value="reset_karthik" />
+            <input type="password" name="code" placeholder="access code" required />
+            <button>Reset to the brief's address</button>
+          </form>
+        )}
+      </div>
+
       <h2>Report recipients</h2>
       <table>
         <thead><tr><th>Address</th><th>Role</th><th></th></tr></thead>
         <tbody>
-          <tr><td>{config.karthikEmail}</td><td className="small">Karthik: always gets the report, and is the only address that can change the pilot's rules</td><td></td></tr>
+          <tr><td>{karthik}</td><td className="small">Karthik: always gets the report, and is the only address that can change the pilot's rules</td><td></td></tr>
           {extras.map((e) => (
             <tr key={e}>
               <td>{e}</td><td className="small">Extra copy (cannot change rules)</td>
@@ -60,7 +81,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <table>
         <thead><tr><th>Address</th><th>Role</th><th></th></tr></thead>
         <tbody>
-          <tr><td>{config.karthikEmail}</td><td className="small">Karthik (built in)</td><td></td></tr>
+          <tr><td>{karthik}</td><td className="small">Karthik</td><td></td></tr>
           {senders.map((e) => (
             <tr key={e}>
               <td>{e}</td><td className="small">Authorised sender</td>

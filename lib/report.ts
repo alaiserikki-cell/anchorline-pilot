@@ -1,7 +1,7 @@
 import * as A from "./alpaca";
 import { config } from "./config";
 import { getKv, log, one, q, setKv } from "./db";
-import { allRecipients } from "./recipients";
+import { allRecipients, getKarthik } from "./recipients";
 import { sendMail } from "./mail";
 import { currentRules } from "./rules";
 import { dayStats } from "./trader";
@@ -88,8 +88,9 @@ export async function buildReport(kind: "daily" | "final") {
 
 export async function sendReport(kind: "daily" | "final") {
   const { date, subject, body } = await buildReport(kind);
-  const res = await sendMail({ to: config.karthikEmail, subject, text: body });
-  for (const to of (await allRecipients()).filter((r) => r !== config.karthikEmail)) {
+  const karthik = await getKarthik();
+  const res = await sendMail({ to: karthik, subject, text: body });
+  for (const to of (await allRecipients()).filter((r) => r !== karthik)) {
     const x = await sendMail({ to, subject, text: body });
     await log(x.delivery === "failed" ? "warn" : "info", `Report copy to ${to}: ${x.delivery}${x.error ? ` (${x.error})` : ""}`);
   }

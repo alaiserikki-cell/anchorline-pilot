@@ -4,7 +4,7 @@ import { pg } from "./neon-shim";
 import { tick } from "../lib/tick";
 import { tryLock, unlock } from "../lib/db";
 import { processInbox } from "../lib/inbox";
-import { addRecipient, addSender, extraRecipients, removeSender } from "../lib/recipients";
+import { addRecipient, addSender, extraRecipients, removeSender, resetKarthik, setKarthik } from "../lib/recipients";
 import { sendReportNow } from "../lib/report";
 
 const log = (globalThis as any).__log as typeof console.log;
@@ -202,6 +202,18 @@ async function main() {
   receiveEmail("noreply@shop.com", "Question?", "Is your order ready?");
   await run("2026-12-18T21:45:00Z", "Fri after close, no-reply sender");
   check("No reply to automated senders", !sent.some((m) => m.to === "noreply@shop.com"));
+
+  // ---- Changing Karthik's address on the site ----
+  check("Bad Karthik address rejected", /does not look/.test(await setKarthik("nope")));
+  await setKarthik("New.Karthik@anchorline.in");
+  const rn = (await rows(`SELECT count(*)::int n FROM rules`))[0].n;
+  receiveEmail("squad_1@pg27.mesaschool.co", "Old address", "Set max position to 2%.");
+  receiveEmail("new.karthik@anchorline.in", "New address", "Please do not buy NVDA any more.");
+  await run("2026-12-18T21:50:00Z", "Fri after close, Karthik's address changed");
+  const rr = await rows(`SELECT summary FROM rules ORDER BY version DESC LIMIT 1`);
+  check("New Karthik address can change rules", (await rows(`SELECT count(*)::int n FROM rules`))[0].n === rn + 1 && /NVDA/.test(rr[0].summary), rr[0]?.summary);
+  check("Old address no longer changes rules", !/2/.test(String(rr[0]?.summary).match(/position[^;]*/)?.[0] || ""));
+  await resetKarthik();
 
   // ---- Whole-week checks ----
   const closed = await rows(`SELECT * FROM trades WHERE status='closed'`);
