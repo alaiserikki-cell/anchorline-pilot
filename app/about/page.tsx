@@ -49,6 +49,13 @@ export default function About() {
       </table>
       <p className="small">Every email, whoever sends it, appears on the Karthik dashboard under Emails received with what the system did.</p>
 
+      <h2>Changing Karthik's email address</h2>
+      <div className="card">
+        <p>The brief names <b>squad_1@pg27.mesaschool.co</b> as Karthik, and that is the default. If Karthik's address ever changes, it can be changed on the <a href="/settings">Email settings</a> page with the access code, with no redeploy needed.</p>
+        <p>Karthik's address does two jobs, and a change moves both from that moment on: it receives every evening report, and it is the address that can change the pilot's rules. The old address is then treated like any other sender: its questions are still answered, but its rule changes are ignored.</p>
+        <p className="small">Related settings on the same page: up to 5 extra people can receive a copy of each report, up to 10 extra addresses can be authorised to change the rules (for example an examiner's own address), a report can be sent on request, and the inbox can be read on demand. Every change is recorded in the system log on the Karthik dashboard, and the address can be reset to the one in the brief.</p>
+      </div>
+
       <h2>How it runs</h2>
       <div className="grid">
         <Card k="Scheduler" v="About 1 min" />
