@@ -1,6 +1,7 @@
 import * as A from "./alpaca";
 import { config } from "./config";
-import { one, q } from "./db";
+import { getKv, log, one, q, setKv } from "./db";
+import { allRecipients } from "./recipients";
 import { sendMail } from "./mail";
 import { currentRules } from "./rules";
 import { dayStats } from "./trader";
@@ -88,10 +89,33 @@ export async function buildReport(kind: "daily" | "final") {
 export async function sendReport(kind: "daily" | "final") {
   const { date, subject, body } = await buildReport(kind);
   const res = await sendMail({ to: config.karthikEmail, subject, text: body });
+  for (const to of (await allRecipients()).filter((r) => r !== config.karthikEmail)) {
+    const x = await sendMail({ to, subject, text: body });
+    await log(x.delivery === "failed" ? "warn" : "info", `Report copy to ${to}: ${x.delivery}${x.error ? ` (${x.error})` : ""}`);
+  }
   await q(`INSERT INTO reports(report_date, kind, subject, body, delivery) VALUES($1,$2,$3,$4,$5) ON CONFLICT(report_date) DO UPDATE SET body=$4, delivery=$5, sent_at=now()`, [
     date, kind, subject, body, res.delivery + (res.error ? `: ${res.error}` : ""),
   ]);
   return res;
+}
+
+/**
+ * A report sent whenever someone asks (settings page). It does not use the reports table, so it can never
+ * stand in for the scheduled evening report. Limited to one every 2 minutes.
+ */
+export async function sendReportNow(extraTo?: string): Promise<string> {
+  const last = await getKv<number>("report_now_at", 0);
+  if (Date.now() - last < 120000) return "A report was just sent. Please wait two minutes.";
+  await setKv("report_now_at", Date.now());
+  const { subject, body } = await buildReport("daily");
+  const to = [...new Set([...(await allRecipients()), ...(extraTo ? [extraTo.trim().toLowerCase()] : [])])];
+  const out: string[] = [];
+  for (const t of to) {
+    const r = await sendMail({ to: t, subject: `${subject} (sent on request)`, text: body });
+    out.push(`${t}: ${r.delivery}${r.error ? ` (${r.error})` : ""}`);
+  }
+  await log("info", `Report sent on request: ${out.join("; ")}`);
+  return `Sent. ${out.join("; ")}`;
 }
 
 /** Daily: in the 90 minutes before the open on a trading day. Final: after the close on the last pilot day. */

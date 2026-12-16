@@ -69,6 +69,19 @@ export async function setKv(key: string, value: unknown) {
   ]);
 }
 
+/** Atomic lock in the kv table. Returns true if acquired; a lock older than `seconds` is treated as stale. */
+export async function tryLock(name: string, seconds: number): Promise<boolean> {
+  const rows = await q(
+    `INSERT INTO kv(key,value,updated_at) VALUES($1,'true',now())
+     ON CONFLICT(key) DO UPDATE SET updated_at=now() WHERE kv.updated_at < now() - ($2 * interval '1 second') RETURNING key`,
+    [`lock:${name}`, seconds],
+  );
+  return rows.length > 0;
+}
+export async function unlock(name: string) {
+  await q(`DELETE FROM kv WHERE key=$1`, [`lock:${name}`]);
+}
+
 export async function log(level: "info" | "warn" | "error" | "trade" | "rule" | "email", message: string) {
   console.log(`[${level}] ${message}`);
   try {

@@ -46,3 +46,10 @@ Stack: Next.js on Vercel, Neon Postgres, Alpaca paper API + news API, SEC EDGAR,
 ## Tests
 
 `tests/` runs the real code through a simulated pilot week (mocked broker, news, inbox and model, in-memory Postgres): 78 checks, all passing. See `tests/README.md`.
+
+## Email settings and instant mail
+
+- `/settings`: add up to 5 extra report recipients, send a report on request, read the inbox now. Needs `ADMIN_CODE` set on the server; without it the page is read-only. Karthik is always a recipient and stays the only address that can change rules.
+- Scheduled evening reports are unchanged. On-request reports never use the `reports` table, so they cannot replace the scheduled one.
+- `/api/inbound`: point an AgentMail webhook (`message.received`) at `<APP_URL>/api/inbound` so mail is read and answered the moment it arrives, not on the next scheduler run. The payload is ignored; the system reads the real inbox. A lock stops the webhook and the scheduler reading at once.
+- `/settings` also lists up to 10 extra authorised senders (for example an examiner's own address). Their emails are treated as Karthik's. Karthik's address is built in and always authorised; everyone else is ignored.

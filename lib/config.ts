@@ -28,6 +28,8 @@ export const config = {
 
   databaseUrl: env("DATABASE_URL") || env("POSTGRES_URL"),
   cronSecret: env("CRON_SECRET"),
+  /** Code needed on /settings to change report recipients or send a report on request. Empty = page is read-only. */
+  adminCode: env("ADMIN_CODE"),
 
   pilotStart: env("PILOT_START", "2026-12-14"),
   pilotEnd: env("PILOT_END", "2026-12-18"),
